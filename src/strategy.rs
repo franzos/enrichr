@@ -81,6 +81,51 @@ impl<H: Hasher, S: SaltProvider> VisitorIdStrategy for MaskedHashedStrategy<H, S
     }
 }
 
+// Golden vectors pin the frozen framing + encoding; a change here breaks every stored visitor id.
+#[cfg(all(test, any(feature = "blake3", feature = "sha256")))]
+mod golden {
+    use super::*;
+    use crate::event::{EventKind, RawEvent};
+    use crate::hash::StaticSalt;
+    use chrono::{TimeZone, Utc};
+    use std::net::{IpAddr, Ipv4Addr};
+
+    fn golden<H: Hasher>(hasher: H) -> String {
+        let s = MaskedHashedStrategy::new(
+            hasher,
+            StaticSalt::new(*b"0123456789abcdef"),
+            IpMaskMode::Balanced,
+        );
+        let mut e = RawEvent::new(
+            EventKind::PageView,
+            "https://example.com/".into(),
+            Utc.timestamp_opt(0, 0).unwrap(),
+        );
+        e.ip = Some(IpAddr::V4(Ipv4Addr::new(203, 0, 113, 5)));
+        e.user_agent = Some("Mozilla/5.0".into());
+        e.entity_id = Some("tenant-1".into());
+        s.visitor_id(&e).unwrap().into_string()
+    }
+
+    #[cfg(feature = "blake3")]
+    #[test]
+    fn blake3_masked_vector() {
+        assert_eq!(
+            golden(crate::hash::blake3::Blake3Hasher),
+            "uyTMDLDVU6azJnJukh4WwYmFYorF9XTtArhGgoxsG6L"
+        );
+    }
+
+    #[cfg(feature = "sha256")]
+    #[test]
+    fn sha256_masked_vector() {
+        assert_eq!(
+            golden(crate::hash::sha256::Sha256Hasher),
+            "2RrE0wwN2g14O3LsJNIAkrrleCw6YpLYKGaOmByF3fH"
+        );
+    }
+}
+
 #[cfg(all(test, feature = "blake3"))]
 mod tests {
     use super::*;

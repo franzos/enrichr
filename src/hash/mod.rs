@@ -33,6 +33,8 @@ const ALPHABET: &[u8; 62] = b"0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmn
 
 /// Unbiased base62 encoding of the full 32-byte digest, treated as a big-endian
 /// integer (repeated divmod by 62). FROZEN: the alphabet and algorithm are stable.
+///
+/// The output is 32..=43 ASCII characters, depending on the digest value.
 pub fn base62(digest: &[u8; 32]) -> String {
     let mut bytes = *digest;
     let mut out = Vec::with_capacity(43);
@@ -97,7 +99,7 @@ impl SaltProvider for StaticSalt {
     }
 }
 
-/// A hot-swappable salt. The consumer calls `set` on its own schedule.
+/// A hot-swappable salt. The consumer calls [`ArcSwapSalt::try_set`] on its own schedule.
 ///
 /// The cell holds `Arc<Arc<[u8]>>`: `arc_swap` requires a `Sized` inner (`RefCnt`
 /// is not implemented for `Arc<[u8]>`), and the inner `Arc<[u8]>` lets
@@ -130,9 +132,16 @@ impl ArcSwapSalt {
         Ok(ArcSwapSalt(ArcSwap::from_pointee(a)))
     }
 
-    pub fn set(&self, bytes: impl Into<Vec<u8>>) {
-        let a: Arc<[u8]> = Arc::from(bytes.into().into_boxed_slice());
+    /// Swap in a new salt. Returns an error and keeps the current salt if the new
+    /// one is shorter than 16 bytes.
+    pub fn try_set(&self, bytes: impl Into<Vec<u8>>) -> Result<(), SaltTooShort> {
+        let bytes = bytes.into();
+        if bytes.len() < MIN_SALT_LEN {
+            return Err(SaltTooShort);
+        }
+        let a: Arc<[u8]> = Arc::from(bytes.into_boxed_slice());
         self.0.store(Arc::new(a));
+        Ok(())
     }
 }
 impl SaltProvider for ArcSwapSalt {
@@ -154,6 +163,16 @@ mod tests {
         let mut d = [0u8; 32];
         d[31] = 1;
         assert_ne!(base62(&d), base62(&[0u8; 32]));
+    }
+
+    #[test]
+    fn base62_golden_vectors() {
+        let zero = base62(&[0u8; 32]);
+        assert_eq!(zero, "00000000000000000000000000000000");
+        assert_eq!(zero.len(), 32);
+        let max = base62(&[0xffu8; 32]);
+        assert_eq!(max, "yhjskwdA6OZ1AL1YmHWZWm8LLG7HjnuCA2j5rOw8Xp1");
+        assert_eq!(max.len(), 43);
     }
 
     #[test]
@@ -189,7 +208,14 @@ mod tests {
     fn arc_swap_salt_swaps() {
         let s = ArcSwapSalt::new(vec![1u8; 16]);
         assert_eq!(&*s.current_salt(), &[1u8; 16]);
-        s.set(vec![9u8; 20]);
+        assert_eq!(s.try_set(vec![9u8; 20]), Ok(()));
         assert_eq!(&*s.current_salt(), &[9u8; 20]);
+    }
+
+    #[test]
+    fn try_set_rejects_short_salt_and_keeps_current() {
+        let s = ArcSwapSalt::new(vec![1u8; 16]);
+        assert_eq!(s.try_set(vec![9u8; 15]), Err(SaltTooShort));
+        assert_eq!(&*s.current_salt(), &[1u8; 16]);
     }
 }

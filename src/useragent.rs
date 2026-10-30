@@ -17,12 +17,26 @@ fn extractor() -> &'static Extractor<'static> {
     })
 }
 
-#[derive(Default)]
-pub struct UaParserBuiltin;
+pub struct UaParserBuiltin {
+    _init: (),
+}
+
+impl Default for UaParserBuiltin {
+    fn default() -> Self {
+        Self::new()
+    }
+}
 
 impl UaParserBuiltin {
+    /// Builds the shared regex extractor on first call, which is expensive; later
+    /// instances reuse it. Construct once at startup.
+    ///
+    /// # Panics
+    ///
+    /// If the bundled `ua_regexes.yaml` is invalid.
     pub fn new() -> Self {
-        UaParserBuiltin
+        extractor();
+        UaParserBuiltin { _init: () }
     }
 }
 
@@ -101,7 +115,6 @@ fn is_self_identifying_bot(ua: &str) -> bool {
         "go-http-client",
         "node-fetch",
         "axios/",
-        "okhttp",
         "libwww-perl",
         "scrapy",
     ];
@@ -191,6 +204,7 @@ mod tests {
         let p = UaParserBuiltin::new();
         assert!(p.parse("GPTBot/1.0 (+https://openai.com/gptbot)").is_bot);
         assert!(p.parse("python-requests/2.31").is_bot);
+        assert!(!p.parse("okhttp/4.12.0").is_bot);
         assert!(!p
             .parse("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36")
             .is_bot);

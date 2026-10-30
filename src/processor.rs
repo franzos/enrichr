@@ -7,11 +7,13 @@ use crate::geoip::GeoIpDb;
 use crate::strategy::VisitorIdStrategy;
 #[cfg(feature = "useragent")]
 use crate::useragent::UaParser;
+use std::fmt;
 
 const MAX_URL: usize = 2048;
 const MAX_ID: usize = 128;
 const MAX_UTM: usize = 256;
 const MAX_UA: usize = 4096;
+const MAX_CONTEXT: usize = 32;
 
 #[derive(Default)]
 pub struct ProcessorBuilder {
@@ -84,6 +86,22 @@ pub struct Processor {
     ua: Option<Box<dyn UaParser>>,
     #[cfg(feature = "referrer-list")]
     classifier: Option<Box<dyn Classifier>>,
+}
+
+/// Reports which components are configured, never salt or strategy internals.
+impl fmt::Debug for Processor {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        let mut d = f.debug_struct("Processor");
+        d.field("visitor_id_strategy", &self.visitor_id.is_some());
+        d.field("keep_raw_referrer", &self.keep_raw_referrer);
+        #[cfg(feature = "geoip")]
+        d.field("geoip", &self.geoip.is_some());
+        #[cfg(feature = "useragent")]
+        d.field("ua_parser", &self.ua.is_some());
+        #[cfg(feature = "referrer-list")]
+        d.field("classifier", &self.classifier.is_some());
+        d.finish()
+    }
 }
 
 impl Processor {
@@ -208,10 +226,12 @@ impl Processor {
 
 fn check(s: &str, field: Field, limit: usize) -> Result<(), ProcessError> {
     if s.len() > limit {
-        Err(ProcessError::InvalidInput { field, limit })
-    } else {
-        Ok(())
+        return Err(ProcessError::InvalidInput { field, limit });
     }
+    if s.bytes().any(|b| b < 0x20 || b == 0x7F) {
+        return Err(ProcessError::InvalidFormat { field });
+    }
+    Ok(())
 }
 
 fn validate(raw: &RawEvent) -> Result<(), ProcessError> {
@@ -230,6 +250,12 @@ fn validate(raw: &RawEvent) -> Result<(), ProcessError> {
     }
     if let Some(s) = &raw.session_id {
         check(s, Field::SessionId, MAX_ID)?;
+    }
+    if let Some(v) = &raw.context.screen_width {
+        check(v, Field::ScreenWidth, MAX_CONTEXT)?;
+    }
+    if let Some(v) = &raw.context.orientation {
+        check(v, Field::Orientation, MAX_CONTEXT)?;
     }
     let u = &raw.context.utm;
     if let Some(v) = &u.source {
@@ -276,6 +302,67 @@ mod tests {
                 limit: 2048,
             })
         );
+    }
+
+    #[test]
+    fn rejects_overlong_context_fields() {
+        let p = Processor::builder().build();
+        let mut raw = RawEvent::new(EventKind::PageView, "https://x/".into(), Utc::now());
+        raw.context.screen_width = Some("x".repeat(33));
+        assert_eq!(
+            p.process(raw.clone()),
+            Err(ProcessError::InvalidInput {
+                field: Field::ScreenWidth,
+                limit: 32,
+            })
+        );
+        raw.context.screen_width = Some("x".repeat(32));
+        raw.context.orientation = Some("x".repeat(33));
+        assert_eq!(
+            p.process(raw),
+            Err(ProcessError::InvalidInput {
+                field: Field::Orientation,
+                limit: 32,
+            })
+        );
+    }
+
+    #[test]
+    fn rejects_control_bytes() {
+        let p = Processor::builder().build();
+        let mut raw = RawEvent::new(EventKind::PageView, "https://x/".into(), Utc::now());
+        raw.context.utm.source = Some("news\r\nletter".into());
+        assert_eq!(
+            p.process(raw.clone()),
+            Err(ProcessError::InvalidFormat {
+                field: Field::UtmSource,
+            })
+        );
+        raw.context.utm.source = None;
+        raw.user_agent = Some("ua\x7f".into());
+        assert_eq!(
+            p.process(raw),
+            Err(ProcessError::InvalidFormat {
+                field: Field::UserAgent,
+            })
+        );
+    }
+
+    #[test]
+    fn debug_shows_presence_only() {
+        let p = Processor::builder()
+            .visitor_id_strategy(NoopStrategy("secret-salt-value"))
+            .build();
+        let dbg = format!("{p:?}");
+        assert!(dbg.contains("visitor_id_strategy: true"));
+        assert!(!dbg.contains("secret-salt-value"));
+    }
+
+    struct NoopStrategy(&'static str);
+    impl VisitorIdStrategy for NoopStrategy {
+        fn visitor_id(&self, _: &RawEvent) -> Option<crate::visitor::VisitorId> {
+            crate::visitor::VisitorId::new(self.0).ok()
+        }
     }
 
     #[test]

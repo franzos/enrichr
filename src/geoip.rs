@@ -58,7 +58,7 @@ impl GeoIpDb {
     fn build(bytes: Vec<u8>) -> Result<Loaded, GeoIpError> {
         let len = bytes.len();
         let reader = Reader::from_source(bytes).map_err(|e| GeoIpError::Decode(e.to_string()))?;
-        let build_epoch = reader.metadata.build_epoch;
+        let build_epoch = reader.metadata().build_epoch;
         Ok(Loaded {
             reader,
             build_epoch,
@@ -96,7 +96,6 @@ mod tests {
     use std::net::IpAddr;
 
     // fixture: tests/fixtures/city.mmdb
-    // source: /home/franz/git_personal/mono/backend/formshive/GeoLite2-City.mmdb
 
     #[test]
     fn loads_and_looks_up() {

@@ -16,6 +16,8 @@ pub enum Field {
     UtmTerm,
     VisitorId,
     UserAgent,
+    ScreenWidth,
+    Orientation,
 }
 
 impl Field {
@@ -33,6 +35,8 @@ impl Field {
             Field::UtmTerm => "utm_term",
             Field::VisitorId => "visitor_id",
             Field::UserAgent => "user_agent",
+            Field::ScreenWidth => "screen_width",
+            Field::Orientation => "orientation",
         }
     }
 }

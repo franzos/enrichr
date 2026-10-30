@@ -4,7 +4,7 @@ Database-independent analytics event enrichment library. Takes a `RawEvent` (URL
 
 ## Privacy
 
-**A secret, high-entropy salt is not optional.** IPv4 has only 2³² addresses — a hash without a salt is a lookup table. Pass at least 128 random bits (16 bytes) of binary salt to `StaticSalt::new` or `ArcSwapSalt::new`.
+**A secret, high-entropy salt is not optional.** IPv4 has only 2³² addresses — a hash without a salt is a lookup table. Pass at least 128 random bits (16 bytes) of binary salt to `StaticSalt::new` or `ArcSwapSalt::new` (`try_new` rejects shorter salts at runtime). Rotate an `ArcSwapSalt` with `try_set`, which rejects a short salt and keeps the current one.
 
 `MaskedHashedStrategy` is the recommended choice over `SaltedHasher`: it zeroes the last octet(s) before hashing (`IpMaskMode::Balanced` → /24 for IPv4, /56 for IPv6), so the hash never encodes a specific host address. The hash algorithm (sha256 vs blake3) is a performance/standardization choice, not a privacy one — the salt is what protects users.
 
@@ -49,7 +49,7 @@ raw.user_agent = Some("Mozilla/5.0 (Macintosh; ...)".into());
 raw.referrer = Some("https://www.google.com/".into());
 
 let event = processor.process(raw)?;
-// event.visitor_id  — base62 of the full digest (~43 chars), stable per (masked-ip, ua, entity)
+// event.visitor_id  — base62 of the full digest (32-43 chars), stable per (masked-ip, ua, entity)
 // event.referrer    — eTLD+1 ("google.com"), or None
 // event.traffic_source — category + source_name + medium (organic/social/referral/cpc)
 // event.device / .browser / .os / .bot   — device.device_type: mobile/tablet/desktop/bot
@@ -98,7 +98,7 @@ These are additive derives on the public output types (`Event`, `Location`, `Con
 
 | Feature | Adds | Pulls | Default |
 |---|---|---|---|
-| `http-headers` | `headers::client_ip(getter)` — framework-agnostic client-IP extraction from forwarding headers (`X-Forwarded-For`, `CF-Connecting-IP`, …). You supply proxy trust | — (std only) | no |
+| `http-headers` | `headers::client_ip(source, getter)` — framework-agnostic client-IP extraction from the one header you trust: `ClientIpSource::Header("cf-connecting-ip")` for a single-value header, or `ClientIpSource::XForwardedFor { hops }` for the `X-Forwarded-For` entry `hops` from the right (0 = rightmost). No fallback between headers; every proxy header is spoofable unless the app sits behind that proxy | — (std only) | no |
 
 ### No-default build
 

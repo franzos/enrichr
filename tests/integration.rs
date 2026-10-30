@@ -1,10 +1,10 @@
-use chrono::Utc;
-use enrichr::*;
-use std::net::{IpAddr, Ipv4Addr};
-
 #[cfg(all(feature = "blake3", feature = "useragent", feature = "referrer-list"))]
 #[test]
 fn full_enrichment_with_default_features() {
+    use chrono::Utc;
+    use enrichr::*;
+    use std::net::{IpAddr, Ipv4Addr};
+
     let p = Processor::builder()
         .visitor_id_strategy(MaskedHashedStrategy::new(
             enrichr::hash::blake3::Blake3Hasher,
@@ -47,6 +47,9 @@ fn full_enrichment_with_default_features() {
 #[cfg(feature = "serde")]
 #[test]
 fn event_serializes() {
+    use chrono::Utc;
+    use enrichr::*;
+
     let p = Processor::builder().build();
     let ev = p
         .process(RawEvent::new(

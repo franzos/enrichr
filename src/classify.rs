@@ -94,12 +94,17 @@ impl ReferrerListClassifier {
 
 impl Classifier for ReferrerListClassifier {
     fn classify(&self, ctx: &ClassifyCtx) -> Option<TrafficSource> {
-        let known = ctx.registrable_domain.and_then(|d| {
+        // internal navigation counts as direct, not a referral from the site itself
+        let page_domain = crate::referrer::registrable_domain(ctx.page_url);
+        let referrer = ctx
+            .registrable_domain
+            .filter(|d| page_domain.as_deref() != Some(*d));
+        let known = referrer.and_then(|d| {
             TABLE.iter().find(|(dom, _, _)| *dom == d).or_else(|| {
                 sld_label(d).and_then(|label| LABEL_TABLE.iter().find(|(lbl, _, _)| *lbl == label))
             })
         });
-        let category = match (ctx.registrable_domain, known) {
+        let category = match (referrer, known) {
             (None, _) => "direct",
             (Some(_), Some((_, cat, _))) => cat,
             (Some(_), None) => "referral",
@@ -111,7 +116,7 @@ impl Classifier for ReferrerListClassifier {
             .clone()
             .or_else(|| paid.map(|(s, _)| s.to_string()))
             .or_else(|| known.map(|(_, _, name)| name.to_string()))
-            .or_else(|| match (ctx.registrable_domain, known) {
+            .or_else(|| match (referrer, known) {
                 (Some(d), None) => Some(d.to_string()),
                 _ => None,
             });
@@ -177,6 +182,22 @@ mod tests {
         let ts = c.classify(&ctx(Some("example.com"), &utm)).unwrap();
         assert_eq!(ts.category, "referral");
         assert_eq!(ts.source_name.as_deref(), Some("example.com"));
+    }
+
+    #[test]
+    fn same_site_referrer_is_direct() {
+        let c = ReferrerListClassifier::new();
+        let utm = Utm::default();
+        let ts = c
+            .classify(&ctx_url(
+                Some("example.com"),
+                &utm,
+                "https://www.example.com/page",
+            ))
+            .unwrap();
+        assert_eq!(ts.category, "direct");
+        assert!(ts.source_name.is_none());
+        assert!(ts.medium.is_none());
     }
 
     #[test]
