@@ -1,5 +1,10 @@
 # Changelog
 
+## [0.2.1] - 2026-12-06
+
+### Changed
+- `StaticSalt::new` and `ArcSwapSalt::new` deprecated in favour of `try_new`
+
 ## [0.2.0] - 2026-10-30
 
 ### Changed

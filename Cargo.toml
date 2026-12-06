@@ -1,6 +1,6 @@
 [package]
 name = "enrichr"
-version = "0.2.0"
+version = "0.2.1"
 edition = "2021"
 authors = ["Franz Geffke <mail@gofranz.com>"]
 description = "Database-independent, privacy-friendly analytics event enrichment (visitor id, GeoIP, device, traffic source)"

@@ -75,6 +75,7 @@ impl StaticSalt {
     ///
     /// Infallible: only `debug_assert`s the length. Use [`StaticSalt::try_new`] to
     /// reject short salts at runtime.
+    #[deprecated(note = "use `try_new`, which rejects short salts in release builds")]
     pub fn new(bytes: impl Into<Vec<u8>>) -> Self {
         let bytes = bytes.into();
         debug_assert!(
@@ -112,6 +113,7 @@ impl ArcSwapSalt {
     ///
     /// Infallible: only `debug_assert`s the length. Use [`ArcSwapSalt::try_new`] to
     /// reject short salts at runtime.
+    #[deprecated(note = "use `try_new`, which rejects short salts in release builds")]
     pub fn new(bytes: impl Into<Vec<u8>>) -> Self {
         let bytes = bytes.into();
         debug_assert!(
@@ -192,7 +194,7 @@ mod tests {
 
     #[test]
     fn static_salt_returns_same_bytes() {
-        let s = StaticSalt::new(vec![1u8; 16]);
+        let s = StaticSalt::try_new(vec![1u8; 16]).unwrap();
         assert_eq!(&*s.current_salt(), &[1u8; 16]);
     }
 
@@ -206,7 +208,7 @@ mod tests {
 
     #[test]
     fn arc_swap_salt_swaps() {
-        let s = ArcSwapSalt::new(vec![1u8; 16]);
+        let s = ArcSwapSalt::try_new(vec![1u8; 16]).unwrap();
         assert_eq!(&*s.current_salt(), &[1u8; 16]);
         assert_eq!(s.try_set(vec![9u8; 20]), Ok(()));
         assert_eq!(&*s.current_salt(), &[9u8; 20]);
@@ -214,7 +216,7 @@ mod tests {
 
     #[test]
     fn try_set_rejects_short_salt_and_keeps_current() {
-        let s = ArcSwapSalt::new(vec![1u8; 16]);
+        let s = ArcSwapSalt::try_new(vec![1u8; 16]).unwrap();
         assert_eq!(s.try_set(vec![9u8; 15]), Err(SaltTooShort));
         assert_eq!(&*s.current_salt(), &[1u8; 16]);
     }

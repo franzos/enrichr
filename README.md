@@ -4,7 +4,7 @@ Database-independent analytics event enrichment library. Takes a `RawEvent` (URL
 
 ## Privacy
 
-**A secret, high-entropy salt is not optional.** IPv4 has only 2³² addresses — a hash without a salt is a lookup table. Pass at least 128 random bits (16 bytes) of binary salt to `StaticSalt::new` or `ArcSwapSalt::new` (`try_new` rejects shorter salts at runtime). Rotate an `ArcSwapSalt` with `try_set`, which rejects a short salt and keeps the current one.
+**A secret, high-entropy salt is not optional.** IPv4 has only 2³² addresses — a hash without a salt is a lookup table. Pass 32 random bytes from the OS RNG (e.g. `getrandom::fill`) to `StaticSalt::try_new` or `ArcSwapSalt::try_new`; both reject anything shorter than 16 bytes. Rotate an `ArcSwapSalt` with `try_set`, which rejects a short salt and keeps the current one.
 
 `MaskedHashedStrategy` is the recommended choice over `SaltedHasher`: it zeroes the last octet(s) before hashing (`IpMaskMode::Balanced` → /24 for IPv4, /56 for IPv6), so the hash never encodes a specific host address. The hash algorithm (sha256 vs blake3) is a performance/standardization choice, not a privacy one — the salt is what protects users.
 
@@ -12,7 +12,7 @@ Database-independent analytics event enrichment library. Takes a `RawEvent` (URL
 
 ```toml
 [dependencies]
-enrichr = "0.1"
+enrichr = "0.2"
 ```
 
 ## Usage
@@ -31,7 +31,7 @@ use std::net::{IpAddr, Ipv4Addr};
 let processor = Processor::builder()
     .visitor_id_strategy(MaskedHashedStrategy::new(
         Blake3Hasher,
-        StaticSalt::new(vec![/* 16+ random bytes */]),
+        StaticSalt::try_new(vec![/* 32 random bytes */]).expect("salt of 16+ bytes"),
         IpMaskMode::Balanced,
     ))
     .ua_parser(UaParserBuiltin::new())

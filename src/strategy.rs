@@ -93,7 +93,7 @@ mod golden {
     fn golden<H: Hasher>(hasher: H) -> String {
         let s = MaskedHashedStrategy::new(
             hasher,
-            StaticSalt::new(*b"0123456789abcdef"),
+            StaticSalt::try_new(*b"0123456789abcdef").unwrap(),
             IpMaskMode::Balanced,
         );
         let mut e = RawEvent::new(
@@ -144,13 +144,13 @@ mod tests {
 
     #[test]
     fn none_when_ip_absent() {
-        let s = SaltedHasher::new(Blake3Hasher, StaticSalt::new(vec![7; 16]));
+        let s = SaltedHasher::new(Blake3Hasher, StaticSalt::try_new(vec![7; 16]).unwrap());
         assert!(s.visitor_id(&ev(None, Some("ua"), None)).is_none());
     }
 
     #[test]
     fn stable_and_entity_isolated() {
-        let s = SaltedHasher::new(Blake3Hasher, StaticSalt::new(vec![7; 16]));
+        let s = SaltedHasher::new(Blake3Hasher, StaticSalt::try_new(vec![7; 16]).unwrap());
         let ip = Some(IpAddr::V4(Ipv4Addr::new(1, 2, 3, 4)));
         let a = s.visitor_id(&ev(ip, Some("ua"), Some("siteA"))).unwrap();
         let a2 = s.visitor_id(&ev(ip, Some("ua"), Some("siteA"))).unwrap();
@@ -163,7 +163,7 @@ mod tests {
     fn masked_groups_a_24() {
         let s = MaskedHashedStrategy::new(
             Blake3Hasher,
-            StaticSalt::new(vec![7; 16]),
+            StaticSalt::try_new(vec![7; 16]).unwrap(),
             crate::ip::IpMaskMode::Balanced,
         );
         let x = s

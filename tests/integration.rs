@@ -8,7 +8,7 @@ fn full_enrichment_with_default_features() {
     let p = Processor::builder()
         .visitor_id_strategy(MaskedHashedStrategy::new(
             enrichr::hash::blake3::Blake3Hasher,
-            StaticSalt::new(vec![42u8; 32]),
+            StaticSalt::try_new(vec![42u8; 32]).unwrap(),
             IpMaskMode::Balanced,
         ))
         .ua_parser(enrichr::useragent::UaParserBuiltin::new())
