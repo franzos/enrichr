@@ -85,7 +85,7 @@ impl StaticSalt {
         StaticSalt(Arc::from(bytes.into_boxed_slice()))
     }
 
-    /// Like [`StaticSalt::new`] but returns an error for salts shorter than 16 bytes.
+    /// A high-entropy secret salt; [`SaltTooShort`] when it is shorter than 16 bytes.
     pub fn try_new(bytes: impl Into<Vec<u8>>) -> Result<Self, SaltTooShort> {
         let bytes = bytes.into();
         if bytes.len() < MIN_SALT_LEN {
@@ -124,7 +124,7 @@ impl ArcSwapSalt {
         ArcSwapSalt(ArcSwap::from_pointee(a))
     }
 
-    /// Like [`ArcSwapSalt::new`] but returns an error for salts shorter than 16 bytes.
+    /// A high-entropy secret salt; [`SaltTooShort`] when it is shorter than 16 bytes.
     pub fn try_new(bytes: impl Into<Vec<u8>>) -> Result<Self, SaltTooShort> {
         let bytes = bytes.into();
         if bytes.len() < MIN_SALT_LEN {
